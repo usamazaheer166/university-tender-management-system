@@ -1,0 +1,29 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @utms/api prisma:generate
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/utms_db?schema=public
+      - run: pnpm --filter @utms/api lint
+      - run: pnpm --filter @utms/api typecheck
+      - run: pnpm --filter @utms/api test
+      - run: pnpm --filter @utms/api test:e2e
+      - run: pnpm --filter @utms/api build
