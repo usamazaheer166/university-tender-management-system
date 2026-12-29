@@ -1,0 +1,24 @@
+{
+  "name": "university-tender-management-system",
+  "version": "1.0.0",
+  "private": true,
+  "description": "University Tender Management System — Monorepo (Developer A: Frontend + Capacitor Mobile | Developer B: NestJS Backend)",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "npm --workspace=@utms/web run dev",
+    "dev:web": "npm --workspace=@utms/web run dev",
+    "build": "npm --workspace=@utms/shared-types run build && npm --workspace=@utms/validation run build && npm --workspace=@utms/web run build",
+    "build:web": "npm --workspace=@utms/web run build",
+    "typecheck": "npm --workspace=@utms/shared-types run typecheck && npm --workspace=@utms/validation run typecheck && npm --workspace=@utms/web run typecheck",
+    "lint": "npm --workspace=@utms/web run lint",
+    "test": "npm --workspace=@utms/web run test",
+    "test:e2e": "npm --workspace=@utms/web run test:e2e",
+    "cap:sync": "npm --workspace=@utms/web run cap:sync"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">University Tenders</string>
+    <string name="title_activity_main">University Tenders</string>
+    <string name="package_name">edu.university.tenders</string>
+    <string name="custom_url_scheme">edu.university.tenders</string>
+</resources>

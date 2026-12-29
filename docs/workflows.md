@@ -1,0 +1,40 @@
+# Shared Workflow State Machines
+
+Exact status enums and allowed transitions defined in `packages/shared-types/src/index.ts` and aligned with PDF Section 6. The NestJS backend (`Developer B`) is the sole authority for enforcing transitions.
+
+## 1. Procurement Request Workflow
+```mermaid
+flowchart LR
+  DRAFT --> SUBMITTED --> UNDER_REVIEW
+  UNDER_REVIEW --> CHANGES_REQUESTED --> RESUBMITTED --> UNDER_REVIEW
+  UNDER_REVIEW --> APPROVED --> CONVERTED_TO_TENDER
+  UNDER_REVIEW --> REJECTED
+```
+
+## 2. Tender Workflow
+```mermaid
+flowchart LR
+  DRAFT --> PENDING_APPROVAL --> PUBLISHED --> OPEN --> CLOSED --> OPENING --> UNDER_EVALUATION --> PENDING_AWARD_APPROVAL --> AWARDED --> CONTRACT_ACTIVE --> COMPLETED
+  OPEN --> SUSPENDED
+  OPEN --> CANCELLED
+  DRAFT --> CANCELLED
+```
+
+## 3. Bid Workflow
+```mermaid
+flowchart LR
+  DRAFT --> SUBMITTED --> RECEIVED_LOCKED --> OPENED --> UNDER_TECHNICAL_EVALUATION
+  UNDER_TECHNICAL_EVALUATION --> TECHNICALLY_QUALIFIED --> FINANCIAL_EVALUATION --> ACCEPTED
+  FINANCIAL_EVALUATION --> UNSUCCESSFUL
+  UNDER_TECHNICAL_EVALUATION --> TECHNICALLY_DISQUALIFIED
+  RECEIVED_LOCKED --> WITHDRAWN
+```
+
+## 4. Approval Workflow
+```mermaid
+flowchart LR
+  RECOMMENDATION_PREPARED --> SUBMITTED_FOR_APPROVAL
+  SUBMITTED_FOR_APPROVAL --> APPROVED --> AWARD_PUBLISHED
+  SUBMITTED_FOR_APPROVAL --> RETURNED_FOR_REVISION --> SUBMITTED_FOR_APPROVAL
+  SUBMITTED_FOR_APPROVAL --> REJECTED
+```
