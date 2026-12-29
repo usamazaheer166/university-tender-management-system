@@ -1,0 +1,592 @@
+erDiagram
+    %% Identity & Access
+    User {
+        uuid id PK
+        string email UK
+        string username UK
+        string passwordHash
+        string fullName
+        string phone
+        enum status "PENDING_VERIFICATION|PENDING_APPROVAL|ACTIVE|SUSPENDED|DEACTIVATED"
+        datetime emailVerifiedAt
+        datetime lastLoginAt
+        datetime createdAt
+        datetime updatedAt
+    }
+    Role {
+        uuid id PK
+        string code UK "PUBLIC_VISITOR|VENDOR|DEPARTMENT_REP|PROCUREMENT_OFFICER|EVALUATION_MEMBER|APPROVER|SUPER_ADMIN"
+        string name
+        string description
+        boolean isSystem
+        datetime createdAt
+        datetime updatedAt
+    }
+    Permission {
+        uuid id PK
+        string code UK
+        string module
+        string description
+    }
+    UserRole {
+        uuid id PK
+        uuid userId FK
+        uuid roleId FK
+        datetime assignedAt
+    }
+    RolePermission {
+        uuid id PK
+        uuid roleId FK
+        uuid permissionId FK
+    }
+    RefreshToken {
+        uuid id PK
+        uuid userId FK
+        string tokenHash UK
+        string userAgent
+        string ipAddress
+        datetime expiresAt
+        datetime revokedAt
+        datetime createdAt
+    }
+    PasswordResetToken {
+        uuid id PK
+        uuid userId FK
+        string tokenHash UK
+        datetime expiresAt
+        datetime usedAt
+        datetime createdAt
+    }
+    EmailVerificationToken {
+        uuid id PK
+        uuid userId FK
+        string tokenHash UK
+        datetime expiresAt
+        datetime usedAt
+        datetime createdAt
+    }
+
+    %% Organization & Vendors
+    Department {
+        uuid id PK
+        string code UK
+        string name
+        string description
+        boolean isActive
+        datetime createdAt
+        datetime updatedAt
+    }
+    DepartmentMembership {
+        uuid id PK
+        uuid userId FK
+        uuid departmentId FK
+        boolean isPrimary
+        datetime createdAt
+    }
+    Vendor {
+        uuid id PK
+        uuid userId FK
+        string companyName
+        string registrationNumber UK
+        string taxId UK
+        string address
+        string contactName
+        string contactEmail
+        string contactPhone
+        enum status "PENDING_VERIFICATION|INFO_REQUESTED|VERIFIED|REJECTED|SUSPENDED"
+        datetime verificationExpiryAt
+        string reviewerNotes
+        datetime createdAt
+        datetime updatedAt
+    }
+    VendorDocument {
+        uuid id PK
+        uuid vendorId FK
+        uuid fileObjectId FK
+        string documentType
+        enum status "PENDING|APPROVED|REJECTED|EXPIRED"
+        datetime expiresAt
+        string reviewerNotes
+        datetime createdAt
+        datetime updatedAt
+    }
+    VendorCategory {
+        uuid id PK
+        uuid vendorId FK
+        uuid categoryId FK
+    }
+
+    %% Procurement Requests
+    ProcurementRequest {
+        uuid id PK
+        string referenceNumber UK
+        uuid departmentId FK
+        uuid requestedById FK
+        string title
+        string justification
+        string description
+        decimal estimatedBudget
+        datetime requiredByDate
+        enum status "DRAFT|SUBMITTED|UNDER_REVIEW|CHANGES_REQUESTED|RESUBMITTED|APPROVED|REJECTED|CONVERTED_TO_TENDER"
+        datetime createdAt
+        datetime updatedAt
+    }
+    ProcurementRequestItem {
+        uuid id PK
+        uuid requestId FK
+        string name
+        string specifications
+        decimal quantity
+        string unit
+        decimal estimatedUnitCost
+    }
+    ProcurementRequestAttachment {
+        uuid id PK
+        uuid requestId FK
+        uuid fileObjectId FK
+        datetime createdAt
+    }
+    ProcurementRequestComment {
+        uuid id PK
+        uuid requestId FK
+        uuid authorId FK
+        string comment
+        datetime createdAt
+    }
+
+    %% Tenders
+    TenderCategory {
+        uuid id PK
+        string code UK
+        string name
+        string description
+        boolean isActive
+    }
+    Tender {
+        uuid id PK
+        string referenceNumber UK
+        uuid procurementRequestId FK
+        uuid departmentId FK
+        uuid categoryId FK
+        uuid createdById FK
+        string title
+        string description
+        string procurementType
+        string evaluationMethod "TWO_ENVELOPE|SINGLE_ENVELOPE"
+        decimal estimatedBudget
+        enum status "DRAFT|PENDING_APPROVAL|SCHEDULED|PUBLISHED|OPEN|CLOSED|OPENING|UNDER_EVALUATION|PENDING_AWARD_APPROVAL|AWARDED|CONTRACT_ACTIVE|COMPLETED|CANCELLED|SUSPENDED"
+        datetime publishedAt
+        datetime clarificationDeadline
+        datetime submissionDeadline
+        datetime openingAt
+        int validityDays
+        datetime createdAt
+        datetime updatedAt
+    }
+    TenderItem {
+        uuid id PK
+        uuid tenderId FK
+        string name
+        string specifications
+        decimal quantity
+        string unit
+    }
+    TenderRequirement {
+        uuid id PK
+        uuid tenderId FK
+        string title
+        string description
+        boolean isMandatory
+    }
+    TenderEligibilityRule {
+        uuid id PK
+        uuid tenderId FK
+        string ruleCode
+        string description
+        boolean isMandatory
+    }
+    TenderDocument {
+        uuid id PK
+        uuid tenderId FK
+        uuid fileObjectId FK
+        string documentType
+        int version
+        boolean isPublic
+        uuid uploadedById FK
+        datetime createdAt
+    }
+    TenderAmendment {
+        uuid id PK
+        uuid tenderId FK
+        int amendmentNumber
+        string summary
+        datetime previousDeadline
+        datetime newDeadline
+        uuid createdById FK
+        datetime createdAt
+    }
+    TenderTimelineEvent {
+        uuid id PK
+        uuid tenderId FK
+        string eventType
+        string fromStatus
+        string toStatus
+        string reason
+        uuid actorId FK
+        datetime createdAt
+    }
+
+    %% Bidding
+    Bid {
+        uuid id PK
+        uuid tenderId FK
+        uuid vendorId FK
+        enum status "DRAFT|SUBMITTED|RECEIVED_LOCKED|OPENED|UNDER_TECHNICAL_EVALUATION|TECHNICALLY_QUALIFIED|TECHNICALLY_DISQUALIFIED|FINANCIAL_EVALUATION|ACCEPTED|UNSUCCESSFUL|WITHDRAWN|REJECTED"
+        boolean eligibilityConfirmed
+        decimal totalFinancialAmount
+        datetime submittedAt
+        datetime createdAt
+        datetime updatedAt
+    }
+    BidVersion {
+        uuid id PK
+        uuid bidId FK
+        int versionNumber
+        json snapshot
+        datetime createdAt
+    }
+    BidTechnicalResponse {
+        uuid id PK
+        uuid bidId FK
+        string proposalSummary
+        json responses
+        datetime updatedAt
+    }
+    BidFinancialLine {
+        uuid id PK
+        uuid bidId FK
+        uuid tenderItemId FK
+        decimal unitPrice
+        decimal quantity
+        decimal taxRate
+        decimal lineTotal
+        string deliveryTime
+        string commercialTerms
+    }
+    BidDocument {
+        uuid id PK
+        uuid bidId FK
+        uuid fileObjectId FK
+        string envelopeType "TECHNICAL|FINANCIAL|ELIGIBILITY"
+        string documentType
+        datetime createdAt
+    }
+    BidSubmissionReceipt {
+        uuid id PK
+        uuid bidId FK
+        string receiptNumber UK
+        string tenderReference
+        datetime serverSubmittedAt
+        string checksum
+    }
+    BidWithdrawal {
+        uuid id PK
+        uuid bidId FK
+        string reason
+        uuid withdrawnById FK
+        datetime withdrawnAt
+    }
+
+    %% Opening & Evaluation
+    OpeningEvent {
+        uuid id PK
+        uuid tenderId FK
+        string stage "TECHNICAL|FINANCIAL|COMBINED"
+        datetime scheduledAt
+        datetime openedAt
+        string minutes
+        uuid presidingOfficerId FK
+        datetime createdAt
+    }
+    OpeningRecord {
+        uuid id PK
+        uuid openingEventId FK
+        uuid bidId FK
+        string receiptNumber
+        boolean isPresent
+        string notes
+        datetime recordedAt
+    }
+    EvaluationCommittee {
+        uuid id PK
+        uuid tenderId FK
+        string name
+        datetime createdAt
+    }
+    CommitteeMember {
+        uuid id PK
+        uuid committeeId FK
+        uuid userId FK
+        string memberRole "CHAIR|MEMBER|SECRETARY"
+        datetime assignedAt
+    }
+    ConflictDeclaration {
+        uuid id PK
+        uuid committeeId FK
+        uuid userId FK
+        boolean hasConflict
+        string details
+        datetime declaredAt
+    }
+    EvaluationCriterion {
+        uuid id PK
+        uuid tenderId FK
+        string stage "TECHNICAL|FINANCIAL"
+        string name
+        string guidance
+        decimal weight
+        decimal maxScore
+        decimal passThreshold
+    }
+    BidEvaluation {
+        uuid id PK
+        uuid bidId FK
+        uuid committeeId FK
+        uuid evaluatorId FK
+        enum status "IN_PROGRESS|SUBMITTED|FINALIZED"
+        decimal technicalScore
+        decimal financialScore
+        decimal totalScore
+        boolean passedTechnical
+        datetime finalizedAt
+    }
+    EvaluationScore {
+        uuid id PK
+        uuid bidEvaluationId FK
+        uuid criterionId FK
+        decimal score
+        string comment
+    }
+    EvaluationComment {
+        uuid id PK
+        uuid bidEvaluationId FK
+        uuid authorId FK
+        string comment
+        datetime createdAt
+    }
+    EvaluationRecommendation {
+        uuid id PK
+        uuid tenderId FK
+        uuid committeeId FK
+        uuid recommendedBidId FK
+        string rationale
+        boolean isLocked
+        datetime finalizedAt
+    }
+
+    %% Approval & Award
+    ApprovalWorkflow {
+        uuid id PK
+        uuid tenderId FK
+        enum status "RECOMMENDATION_PREPARED|SUBMITTED_FOR_APPROVAL|APPROVED|REJECTED|RETURNED_FOR_REVISION|AWARD_PUBLISHED"
+        datetime createdAt
+        datetime updatedAt
+    }
+    ApprovalStep {
+        uuid id PK
+        uuid workflowId FK
+        int stepOrder
+        string requiredRole
+        enum status "PENDING|APPROVED|REJECTED|RETURNED"
+    }
+    ApprovalDecision {
+        uuid id PK
+        uuid stepId FK
+        uuid approverId FK
+        string decision "APPROVE|REJECT|SEND_BACK"
+        string reason
+        datetime decidedAt
+    }
+    TenderAward {
+        uuid id PK
+        uuid tenderId FK
+        uuid winningVendorId FK
+        uuid winningBidId FK
+        decimal awardAmount
+        string rationale
+        string conditions
+        datetime awardedAt
+    }
+    AwardNotice {
+        uuid id PK
+        uuid tenderAwardId FK
+        string noticeNumber UK
+        string content
+        boolean isPublic
+        datetime publishedAt
+    }
+
+    %% Contract & Delivery
+    Contract {
+        uuid id PK
+        uuid tenderId FK
+        uuid vendorId FK
+        string contractNumber UK
+        decimal amount
+        datetime startDate
+        datetime endDate
+        string terms
+        enum status "DRAFT|ACTIVE|COMPLETED|DISPUTED|TERMINATED"
+        datetime createdAt
+        datetime updatedAt
+    }
+    ContractDocument {
+        uuid id PK
+        uuid contractId FK
+        uuid fileObjectId FK
+        string documentType
+        datetime createdAt
+    }
+    ContractMilestone {
+        uuid id PK
+        uuid contractId FK
+        string title
+        string description
+        datetime dueDate
+        decimal paymentAmount
+        enum status "PENDING|IN_PROGRESS|DELIVERED|ACCEPTED|REJECTED"
+    }
+    ContractDelivery {
+        uuid id PK
+        uuid milestoneId FK
+        uuid responsibleDepartmentId FK
+        datetime deliveredAt
+        string acceptanceStatus
+        string notes
+    }
+    VendorPerformanceReview {
+        uuid id PK
+        uuid contractId FK
+        uuid vendorId FK
+        int rating
+        string comments
+        uuid reviewedById FK
+        datetime createdAt
+    }
+
+    %% Platform
+    FileObject {
+        uuid id PK
+        string storageKey UK
+        string originalName
+        string mimeType
+        int sizeBytes
+        string checksum
+        string accessScope "PUBLIC|AUTHENTICATED|VENDOR_OWN|TENDER_COMMITTEE|CONFIDENTIAL_BID|ADMIN"
+        string scanStatus "PENDING|CLEAN|INFECTED"
+        uuid ownerId FK
+        datetime createdAt
+    }
+    Notification {
+        uuid id PK
+        uuid userId FK
+        string eventType
+        string title
+        string message
+        string entityType
+        string entityId
+        boolean isRead
+        datetime readAt
+        datetime createdAt
+    }
+    NotificationPreference {
+        uuid id PK
+        uuid userId FK
+        string eventType
+        boolean inAppEnabled
+        boolean emailEnabled
+        boolean pushEnabled
+    }
+    AuditLog {
+        uuid id PK
+        uuid actorId FK
+        string action
+        string entityType
+        string entityId
+        string severity "INFO|WARNING|CRITICAL"
+        string ipAddress
+        json metadata
+        datetime createdAt
+    }
+    SystemSetting {
+        uuid id PK
+        string key UK
+        json value
+        string description
+        datetime updatedAt
+    }
+    EmailOutbox {
+        uuid id PK
+        string toEmail
+        string subject
+        string template
+        json payload
+        enum status "PENDING|SENT|FAILED"
+        int attempts
+        datetime sentAt
+        datetime createdAt
+    }
+
+    User ||--o{ UserRole : has
+    Role ||--o{ UserRole : assigned
+    Role ||--o{ RolePermission : grants
+    Permission ||--o{ RolePermission : in
+    User ||--o{ RefreshToken : owns
+    User ||--o{ DepartmentMembership : belongs
+    Department ||--o{ DepartmentMembership : has
+    User ||--o| Vendor : profile
+    Vendor ||--o{ VendorDocument : uploads
+    Vendor ||--o{ VendorCategory : categorized
+    TenderCategory ||--o{ VendorCategory : categorizes
+    Department ||--o{ ProcurementRequest : initiates
+    ProcurementRequest ||--o{ ProcurementRequestItem : contains
+    ProcurementRequest ||--o{ ProcurementRequestAttachment : attaches
+    ProcurementRequest ||--o{ ProcurementRequestComment : has
+    ProcurementRequest ||--o| Tender : converts_to
+    Department ||--o{ Tender : owns
+    TenderCategory ||--o{ Tender : classifies
+    Tender ||--o{ TenderItem : defines
+    Tender ||--o{ TenderRequirement : requires
+    Tender ||--o{ TenderEligibilityRule : enforces
+    Tender ||--o{ TenderDocument : attaches
+    Tender ||--o{ TenderAmendment : amends
+    Tender ||--o{ TenderTimelineEvent : tracks
+    Tender ||--o{ Bid : receives
+    Vendor ||--o{ Bid : submits
+    Bid ||--o{ BidVersion : snapshots
+    Bid ||--o| BidTechnicalResponse : technical
+    Bid ||--o{ BidFinancialLine : financial
+    Bid ||--o{ BidDocument : attaches
+    Bid ||--o| BidSubmissionReceipt : receipt
+    Bid ||--o{ BidWithdrawal : withdrawals
+    Tender ||--o{ OpeningEvent : schedules
+    OpeningEvent ||--o{ OpeningRecord : records
+    Tender ||--o{ EvaluationCommittee : assigns
+    EvaluationCommittee ||--o{ CommitteeMember : includes
+    EvaluationCommittee ||--o{ ConflictDeclaration : declares
+    Tender ||--o{ EvaluationCriterion : configures
+    Bid ||--o{ BidEvaluation : evaluated_by
+    BidEvaluation ||--o{ EvaluationScore : scores
+    EvaluationCriterion ||--o{ EvaluationScore : measured_in
+    Tender ||--o| EvaluationRecommendation : recommends
+    Tender ||--o| ApprovalWorkflow : approves
+    ApprovalWorkflow ||--o{ ApprovalStep : steps
+    ApprovalStep ||--o{ ApprovalDecision : decisions
+    Tender ||--o| TenderAward : awards
+    TenderAward ||--o| AwardNotice : publishes
+    Tender ||--o{ Contract : creates
+    Vendor ||--o{ Contract : signs
+    Contract ||--o{ ContractDocument : attaches
+    Contract ||--o{ ContractMilestone : tracks
+    ContractMilestone ||--o{ ContractDelivery : delivers
+    Contract ||--o{ VendorPerformanceReview : reviews

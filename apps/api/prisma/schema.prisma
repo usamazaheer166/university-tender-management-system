@@ -1,0 +1,1134 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================================
+// ENUMS
+// ============================================================================
+
+enum RoleCode {
+  PUBLIC_VISITOR
+  VENDOR
+  DEPARTMENT_REP
+  PROCUREMENT_OFFICER
+  EVALUATION_MEMBER
+  APPROVER
+  SUPER_ADMIN
+}
+
+enum UserStatus {
+  PENDING_VERIFICATION
+  PENDING_APPROVAL
+  ACTIVE
+  SUSPENDED
+  DEACTIVATED
+}
+
+enum VendorStatus {
+  PENDING_VERIFICATION
+  INFO_REQUESTED
+  VERIFIED
+  REJECTED
+  SUSPENDED
+}
+
+enum VendorDocumentStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  EXPIRED
+}
+
+enum ProcurementRequestStatus {
+  DRAFT
+  SUBMITTED
+  UNDER_REVIEW
+  CHANGES_REQUESTED
+  RESUBMITTED
+  APPROVED
+  REJECTED
+  CONVERTED_TO_TENDER
+}
+
+enum TenderStatus {
+  DRAFT
+  PENDING_APPROVAL
+  SCHEDULED
+  PUBLISHED
+  OPEN
+  CLOSED
+  OPENING
+  UNDER_EVALUATION
+  PENDING_AWARD_APPROVAL
+  AWARDED
+  CONTRACT_ACTIVE
+  COMPLETED
+  CANCELLED
+  SUSPENDED
+}
+
+enum EvaluationMethod {
+  TWO_ENVELOPE
+  SINGLE_ENVELOPE
+}
+
+enum BidStatus {
+  DRAFT
+  SUBMITTED
+  RECEIVED_LOCKED
+  OPENED
+  UNDER_TECHNICAL_EVALUATION
+  TECHNICALLY_QUALIFIED
+  TECHNICALLY_DISQUALIFIED
+  FINANCIAL_EVALUATION
+  ACCEPTED
+  UNSUCCESSFUL
+  WITHDRAWN
+  REJECTED
+}
+
+enum EnvelopeType {
+  ELIGIBILITY
+  TECHNICAL
+  FINANCIAL
+}
+
+enum OpeningStage {
+  TECHNICAL
+  FINANCIAL
+  COMBINED
+}
+
+enum CommitteeMemberRole {
+  CHAIR
+  MEMBER
+  SECRETARY
+}
+
+enum EvaluationCriterionStage {
+  TECHNICAL
+  FINANCIAL
+}
+
+enum BidEvaluationStatus {
+  IN_PROGRESS
+  SUBMITTED
+  FINALIZED
+}
+
+enum ApprovalStatus {
+  RECOMMENDATION_PREPARED
+  SUBMITTED_FOR_APPROVAL
+  APPROVED
+  REJECTED
+  RETURNED_FOR_REVISION
+  AWARD_PUBLISHED
+}
+
+enum ApprovalStepStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  RETURNED
+}
+
+enum ApprovalDecisionType {
+  APPROVE
+  REJECT
+  SEND_BACK
+}
+
+enum ContractStatus {
+  DRAFT
+  ACTIVE
+  COMPLETED
+  DISPUTED
+  TERMINATED
+}
+
+enum MilestoneStatus {
+  PENDING
+  IN_PROGRESS
+  DELIVERED
+  ACCEPTED
+  REJECTED
+}
+
+enum FileAccessScope {
+  PUBLIC
+  AUTHENTICATED
+  VENDOR_OWN
+  TENDER_COMMITTEE
+  CONFIDENTIAL_BID
+  ADMIN
+}
+
+enum FileScanStatus {
+  PENDING
+  CLEAN
+  INFECTED
+}
+
+enum AuditSeverity {
+  INFO
+  WARNING
+  CRITICAL
+}
+
+enum EmailOutboxStatus {
+  PENDING
+  SENT
+  FAILED
+}
+
+// ============================================================================
+// 1. IDENTITY & ACCESS
+// ============================================================================
+
+model User {
+  id              String     @id @default(uuid()) @db.Uuid
+  email           String     @unique
+  username        String     @unique
+  passwordHash    String
+  fullName        String
+  phone           String?
+  status          UserStatus @default(PENDING_VERIFICATION)
+  emailVerifiedAt DateTime?
+  lastLoginAt     DateTime?
+  deletedAt       DateTime?
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  userRoles               UserRole[]
+  refreshTokens           RefreshToken[]
+  passwordResetTokens     PasswordResetToken[]
+  emailVerificationTokens EmailVerificationToken[]
+  departmentMemberships   DepartmentMembership[]
+  vendor                  Vendor?
+  procurementRequests     ProcurementRequest[]     @relation("RequestedBy")
+  procurementComments     ProcurementRequestComment[]
+  createdTenders          Tender[]                 @relation("TenderCreatedBy")
+  uploadedTenderDocs      TenderDocument[]
+  tenderAmendments        TenderAmendment[]
+  tenderTimelineEvents    TenderTimelineEvent[]
+  bidWithdrawals          BidWithdrawal[]
+  presidedOpenings        OpeningEvent[]
+  committeeMemberships    CommitteeMember[]
+  conflictDeclarations    ConflictDeclaration[]
+  bidEvaluations          BidEvaluation[]
+  evaluationComments      EvaluationComment[]
+  approvalDecisions       ApprovalDecision[]
+  vendorReviews           VendorPerformanceReview[]
+  ownedFiles              FileObject[]
+  notifications           Notification[]
+  notificationPreferences NotificationPreference[]
+  auditLogs               AuditLog[]
+
+  @@index([status])
+  @@index([email])
+}
+
+model Role {
+  id          String   @id @default(uuid()) @db.Uuid
+  code        RoleCode @unique
+  name        String
+  description String?
+  isSystem    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  userRoles       UserRole[]
+  rolePermissions RolePermission[]
+}
+
+model Permission {
+  id          String   @id @default(uuid()) @db.Uuid
+  code        String   @unique
+  module      String
+  description String?
+  createdAt   DateTime @default(now())
+
+  rolePermissions RolePermission[]
+
+  @@index([module])
+}
+
+model UserRole {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @db.Uuid
+  roleId     String   @db.Uuid
+  assignedAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role Role @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, roleId])
+  @@index([userId])
+  @@index([roleId])
+}
+
+model RolePermission {
+  id           String @id @default(uuid()) @db.Uuid
+  roleId       String @db.Uuid
+  permissionId String @db.Uuid
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@unique([roleId, permissionId])
+}
+
+model RefreshToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  tokenHash String    @unique
+  userAgent String?
+  ipAddress String?
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model PasswordResetToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model EmailVerificationToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+// ============================================================================
+// 2. ORGANIZATION & VENDORS
+// ============================================================================
+
+model Department {
+  id          String   @id @default(uuid()) @db.Uuid
+  code        String   @unique
+  name        String
+  description String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  memberships         DepartmentMembership[]
+  procurementRequests ProcurementRequest[]
+  tenders             Tender[]
+  contractDeliveries  ContractDelivery[]
+}
+
+model DepartmentMembership {
+  id           String   @id @default(uuid()) @db.Uuid
+  userId       String   @db.Uuid
+  departmentId String   @db.Uuid
+  isPrimary    Boolean  @default(false)
+  createdAt    DateTime @default(now())
+
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  department Department @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, departmentId])
+  @@index([userId])
+  @@index([departmentId])
+}
+
+model Vendor {
+  id                   String       @id @default(uuid()) @db.Uuid
+  userId               String       @unique @db.Uuid
+  companyName          String
+  registrationNumber   String       @unique
+  taxId                String       @unique
+  address              String
+  contactName          String
+  contactEmail         String
+  contactPhone         String
+  status               VendorStatus @default(PENDING_VERIFICATION)
+  verificationExpiryAt DateTime?
+  reviewerNotes        String?
+  createdAt            DateTime     @default(now())
+  updatedAt            DateTime     @updatedAt
+
+  user               User                      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  documents          VendorDocument[]
+  categories         VendorCategory[]
+  bids               Bid[]
+  awards             TenderAward[]
+  contracts          Contract[]
+  performanceReviews VendorPerformanceReview[]
+
+  @@index([status])
+  @@index([companyName])
+}
+
+model VendorDocument {
+  id            String               @id @default(uuid()) @db.Uuid
+  vendorId      String               @db.Uuid
+  fileObjectId  String               @db.Uuid
+  documentType  String
+  status        VendorDocumentStatus @default(PENDING)
+  expiresAt     DateTime?
+  reviewerNotes String?
+  createdAt     DateTime             @default(now())
+  updatedAt     DateTime             @updatedAt
+
+  vendor     Vendor     @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  fileObject FileObject @relation(fields: [fileObjectId], references: [id])
+
+  @@index([vendorId])
+}
+
+model VendorCategory {
+  id         String @id @default(uuid()) @db.Uuid
+  vendorId   String @db.Uuid
+  categoryId String @db.Uuid
+
+  vendor   Vendor         @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  category TenderCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@unique([vendorId, categoryId])
+}
+
+// ============================================================================
+// 3. PROCUREMENT REQUESTS
+// ============================================================================
+
+model ProcurementRequest {
+  id              String                   @id @default(uuid()) @db.Uuid
+  referenceNumber String                   @unique
+  departmentId    String                   @db.Uuid
+  requestedById   String                   @db.Uuid
+  title           String
+  justification   String
+  description     String
+  estimatedBudget Decimal                  @db.Decimal(18, 2)
+  requiredByDate  DateTime
+  status          ProcurementRequestStatus @default(DRAFT)
+  createdAt       DateTime                 @default(now())
+  updatedAt       DateTime                 @updatedAt
+
+  department  Department                     @relation(fields: [departmentId], references: [id])
+  requestedBy User                           @relation("RequestedBy", fields: [requestedById], references: [id])
+  items       ProcurementRequestItem[]
+  attachments ProcurementRequestAttachment[]
+  comments    ProcurementRequestComment[]
+  tender      Tender?
+
+  @@index([departmentId])
+  @@index([status])
+}
+
+model ProcurementRequestItem {
+  id                String  @id @default(uuid()) @db.Uuid
+  requestId         String  @db.Uuid
+  name              String
+  specifications    String?
+  quantity          Decimal @db.Decimal(14, 3)
+  unit              String
+  estimatedUnitCost Decimal @db.Decimal(18, 2)
+
+  request ProcurementRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+
+  @@index([requestId])
+}
+
+model ProcurementRequestAttachment {
+  id           String   @id @default(uuid()) @db.Uuid
+  requestId    String   @db.Uuid
+  fileObjectId String   @db.Uuid
+  createdAt    DateTime @default(now())
+
+  request    ProcurementRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  fileObject FileObject         @relation(fields: [fileObjectId], references: [id])
+}
+
+model ProcurementRequestComment {
+  id        String   @id @default(uuid()) @db.Uuid
+  requestId String   @db.Uuid
+  authorId  String   @db.Uuid
+  comment   String
+  createdAt DateTime @default(now())
+
+  request ProcurementRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  author  User               @relation(fields: [authorId], references: [id])
+
+  @@index([requestId])
+}
+
+// ============================================================================
+// 4. TENDERS
+// ============================================================================
+
+model TenderCategory {
+  id          String  @id @default(uuid()) @db.Uuid
+  code        String  @unique
+  name        String
+  description String?
+  isActive    Boolean @default(true)
+
+  tenders Tender[]
+  vendors VendorCategory[]
+}
+
+model Tender {
+  id                   String           @id @default(uuid()) @db.Uuid
+  referenceNumber      String           @unique
+  procurementRequestId String?          @unique @db.Uuid
+  departmentId         String           @db.Uuid
+  categoryId           String           @db.Uuid
+  createdById          String           @db.Uuid
+  title                String
+  description          String
+  procurementType      String
+  evaluationMethod     EvaluationMethod @default(TWO_ENVELOPE)
+  estimatedBudget      Decimal          @db.Decimal(18, 2)
+  status               TenderStatus     @default(DRAFT)
+  publishedAt          DateTime?
+  clarificationDeadline DateTime?
+  submissionDeadline   DateTime
+  openingAt            DateTime?
+  validityDays         Int              @default(90)
+  createdAt            DateTime         @default(now())
+  updatedAt            DateTime         @updatedAt
+
+  procurementRequest ProcurementRequest?     @relation(fields: [procurementRequestId], references: [id])
+  department         Department              @relation(fields: [departmentId], references: [id])
+  category           TenderCategory          @relation(fields: [categoryId], references: [id])
+  createdBy          User                    @relation("TenderCreatedBy", fields: [createdById], references: [id])
+  items              TenderItem[]
+  requirements       TenderRequirement[]
+  eligibilityRules   TenderEligibilityRule[]
+  documents          TenderDocument[]
+  amendments         TenderAmendment[]
+  timelineEvents     TenderTimelineEvent[]
+  bids               Bid[]
+  openingEvents      OpeningEvent[]
+  committees         EvaluationCommittee[]
+  criteria           EvaluationCriterion[]
+  recommendations    EvaluationRecommendation[]
+  approvalWorkflow   ApprovalWorkflow?
+  award              TenderAward?
+  contracts          Contract[]
+
+  @@index([status])
+  @@index([departmentId])
+  @@index([categoryId])
+  @@index([submissionDeadline])
+}
+
+model TenderItem {
+  id             String  @id @default(uuid()) @db.Uuid
+  tenderId       String  @db.Uuid
+  name           String
+  specifications String?
+  quantity       Decimal @db.Decimal(14, 3)
+  unit           String
+
+  tender         Tender             @relation(fields: [tenderId], references: [id], onDelete: Cascade)
+  financialLines BidFinancialLine[]
+
+  @@index([tenderId])
+}
+
+model TenderRequirement {
+  id          String  @id @default(uuid()) @db.Uuid
+  tenderId    String  @db.Uuid
+  title       String
+  description String?
+  isMandatory Boolean @default(true)
+
+  tender Tender @relation(fields: [tenderId], references: [id], onDelete: Cascade)
+}
+
+model TenderEligibilityRule {
+  id          String  @id @default(uuid()) @db.Uuid
+  tenderId    String  @db.Uuid
+  ruleCode    String
+  description String
+  isMandatory Boolean @default(true)
+
+  tender Tender @relation(fields: [tenderId], references: [id], onDelete: Cascade)
+}
+
+model TenderDocument {
+  id           String   @id @default(uuid()) @db.Uuid
+  tenderId     String   @db.Uuid
+  fileObjectId String   @db.Uuid
+  documentType String
+  version      Int      @default(1)
+  isPublic     Boolean  @default(true)
+  uploadedById String   @db.Uuid
+  createdAt    DateTime @default(now())
+
+  tender     Tender     @relation(fields: [tenderId], references: [id], onDelete: Cascade)
+  fileObject FileObject @relation(fields: [fileObjectId], references: [id])
+  uploadedBy User       @relation(fields: [uploadedById], references: [id])
+
+  @@index([tenderId])
+}
+
+model TenderAmendment {
+  id               String    @id @default(uuid()) @db.Uuid
+  tenderId         String    @db.Uuid
+  amendmentNumber  Int
+  summary          String
+  previousDeadline DateTime?
+  newDeadline      DateTime?
+  createdById      String    @db.Uuid
+  createdAt        DateTime  @default(now())
+
+  tender    Tender @relation(fields: [tenderId], references: [id], onDelete: Cascade)
+  createdBy User   @relation(fields: [createdById], references: [id])
+
+  @@unique([tenderId, amendmentNumber])
+}
+
+model TenderTimelineEvent {
+  id         String   @id @default(uuid()) @db.Uuid
+  tenderId   String   @db.Uuid
+  eventType  String
+  fromStatus String?
+  toStatus   String?
+  reason     String?
+  actorId    String   @db.Uuid
+  createdAt  DateTime @default(now())
+
+  tender Tender @relation(fields: [tenderId], references: [id], onDelete: Cascade)
+  actor  User   @relation(fields: [actorId], references: [id])
+
+  @@index([tenderId])
+}
+
+// ============================================================================
+// 5. BIDDING
+// ============================================================================
+
+model Bid {
+  id                   String    @id @default(uuid()) @db.Uuid
+  tenderId             String    @db.Uuid
+  vendorId             String    @db.Uuid
+  status               BidStatus @default(DRAFT)
+  eligibilityConfirmed Boolean   @default(false)
+  totalFinancialAmount Decimal?  @db.Decimal(18, 2)
+  submittedAt          DateTime?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  tender            Tender                 @relation(fields: [tenderId], references: [id])
+  vendor            Vendor                 @relation(fields: [vendorId], references: [id])
+  versions          BidVersion[]
+  technicalResponse BidTechnicalResponse?
+  financialLines    BidFinancialLine[]
+  documents         BidDocument[]
+  submissionReceipt BidSubmissionReceipt?
+  withdrawals       BidWithdrawal[]
+  openingRecords    OpeningRecord[]
+  evaluations       BidEvaluation[]
+  recommendations   EvaluationRecommendation[]
+  award             TenderAward?
+
+  @@unique([tenderId, vendorId])
+  @@index([tenderId])
+  @@index([vendorId])
+  @@index([status])
+}
+
+model BidVersion {
+  id            String   @id @default(uuid()) @db.Uuid
+  bidId         String   @db.Uuid
+  versionNumber Int
+  snapshot      Json
+  createdAt     DateTime @default(now())
+
+  bid Bid @relation(fields: [bidId], references: [id], onDelete: Cascade)
+
+  @@unique([bidId, versionNumber])
+}
+
+model BidTechnicalResponse {
+  id              String   @id @default(uuid()) @db.Uuid
+  bidId           String   @unique @db.Uuid
+  proposalSummary String
+  responses       Json
+  updatedAt       DateTime @updatedAt
+
+  bid Bid @relation(fields: [bidId], references: [id], onDelete: Cascade)
+}
+
+model BidFinancialLine {
+  id              String  @id @default(uuid()) @db.Uuid
+  bidId           String  @db.Uuid
+  tenderItemId    String? @db.Uuid
+  unitPrice       Decimal @db.Decimal(18, 2)
+  quantity        Decimal @db.Decimal(14, 3)
+  taxRate         Decimal @default(0) @db.Decimal(5, 2)
+  lineTotal       Decimal @db.Decimal(18, 2)
+  deliveryTime    String?
+  commercialTerms String?
+
+  bid        Bid         @relation(fields: [bidId], references: [id], onDelete: Cascade)
+  tenderItem TenderItem? @relation(fields: [tenderItemId], references: [id])
+
+  @@index([bidId])
+}
+
+model BidDocument {
+  id           String       @id @default(uuid()) @db.Uuid
+  bidId        String       @db.Uuid
+  fileObjectId String       @db.Uuid
+  envelopeType EnvelopeType
+  documentType String
+  createdAt    DateTime     @default(now())
+
+  bid        Bid        @relation(fields: [bidId], references: [id], onDelete: Cascade)
+  fileObject FileObject @relation(fields: [fileObjectId], references: [id])
+
+  @@index([bidId])
+}
+
+model BidSubmissionReceipt {
+  id                String   @id @default(uuid()) @db.Uuid
+  bidId             String   @unique @db.Uuid
+  receiptNumber     String   @unique
+  tenderReference   String
+  serverSubmittedAt DateTime
+  checksum          String
+
+  bid Bid @relation(fields: [bidId], references: [id])
+}
+
+model BidWithdrawal {
+  id            String   @id @default(uuid()) @db.Uuid
+  bidId         String   @db.Uuid
+  reason        String
+  withdrawnById String   @db.Uuid
+  withdrawnAt   DateTime @default(now())
+
+  bid         Bid  @relation(fields: [bidId], references: [id])
+  withdrawnBy User @relation(fields: [withdrawnById], references: [id])
+}
+
+// ============================================================================
+// 6. OPENING & EVALUATION
+// ============================================================================
+
+model OpeningEvent {
+  id                 String       @id @default(uuid()) @db.Uuid
+  tenderId           String       @db.Uuid
+  stage              OpeningStage
+  scheduledAt        DateTime
+  openedAt           DateTime?
+  minutes            String?
+  presidingOfficerId String       @db.Uuid
+  createdAt          DateTime     @default(now())
+
+  tender           Tender          @relation(fields: [tenderId], references: [id], onDelete: Cascade)
+  presidingOfficer User            @relation(fields: [presidingOfficerId], references: [id])
+  records          OpeningRecord[]
+
+  @@index([tenderId])
+}
+
+model OpeningRecord {
+  id             String   @id @default(uuid()) @db.Uuid
+  openingEventId String   @db.Uuid
+  bidId          String   @db.Uuid
+  receiptNumber  String
+  isPresent      Boolean  @default(true)
+  notes          String?
+  recordedAt     DateTime @default(now())
+
+  openingEvent OpeningEvent @relation(fields: [openingEventId], references: [id], onDelete: Cascade)
+  bid          Bid          @relation(fields: [bidId], references: [id])
+
+  @@unique([openingEventId, bidId])
+}
+
+model EvaluationCommittee {
+  id        String   @id @default(uuid()) @db.Uuid
+  tenderId  String   @db.Uuid
+  name      String
+  createdAt DateTime @default(now())
+
+  tender               Tender                     @relation(fields: [tenderId], references: [id], onDelete: Cascade)
+  members              CommitteeMember[]
+  conflictDeclarations ConflictDeclaration[]
+  bidEvaluations       BidEvaluation[]
+  recommendations      EvaluationRecommendation[]
+
+  @@index([tenderId])
+}
+
+model CommitteeMember {
+  id          String              @id @default(uuid()) @db.Uuid
+  committeeId String              @db.Uuid
+  userId      String              @db.Uuid
+  memberRole  CommitteeMemberRole @default(MEMBER)
+  assignedAt  DateTime            @default(now())
+
+  committee EvaluationCommittee @relation(fields: [committeeId], references: [id], onDelete: Cascade)
+  user      User                @relation(fields: [userId], references: [id])
+
+  @@unique([committeeId, userId])
+  @@index([userId])
+}
+
+model ConflictDeclaration {
+  id          String   @id @default(uuid()) @db.Uuid
+  committeeId String   @db.Uuid
+  userId      String   @db.Uuid
+  hasConflict Boolean
+  details     String?
+  declaredAt  DateTime @default(now())
+
+  committee EvaluationCommittee @relation(fields: [committeeId], references: [id], onDelete: Cascade)
+  user      User                @relation(fields: [userId], references: [id])
+
+  @@unique([committeeId, userId])
+}
+
+model EvaluationCriterion {
+  id            String                   @id @default(uuid()) @db.Uuid
+  tenderId      String                   @db.Uuid
+  stage         EvaluationCriterionStage
+  name          String
+  guidance      String?
+  weight        Decimal                  @db.Decimal(5, 2)
+  maxScore      Decimal                  @db.Decimal(7, 2)
+  passThreshold Decimal?                 @db.Decimal(7, 2)
+
+  tender Tender            @relation(fields: [tenderId], references: [id], onDelete: Cascade)
+  scores EvaluationScore[]
+
+  @@index([tenderId])
+}
+
+model BidEvaluation {
+  id              String              @id @default(uuid()) @db.Uuid
+  bidId           String              @db.Uuid
+  committeeId     String              @db.Uuid
+  evaluatorId     String              @db.Uuid
+  status          BidEvaluationStatus @default(IN_PROGRESS)
+  technicalScore  Decimal?            @db.Decimal(7, 2)
+  financialScore  Decimal?            @db.Decimal(7, 2)
+  totalScore      Decimal?            @db.Decimal(7, 2)
+  passedTechnical Boolean?
+  finalizedAt     DateTime?
+
+  bid       Bid                 @relation(fields: [bidId], references: [id])
+  committee EvaluationCommittee @relation(fields: [committeeId], references: [id])
+  evaluator User                @relation(fields: [evaluatorId], references: [id])
+  scores    EvaluationScore[]
+  comments  EvaluationComment[]
+
+  @@unique([bidId, evaluatorId])
+  @@index([committeeId])
+}
+
+model EvaluationScore {
+  id              String  @id @default(uuid()) @db.Uuid
+  bidEvaluationId String  @db.Uuid
+  criterionId     String  @db.Uuid
+  score           Decimal @db.Decimal(7, 2)
+  comment         String?
+
+  bidEvaluation BidEvaluation       @relation(fields: [bidEvaluationId], references: [id], onDelete: Cascade)
+  criterion     EvaluationCriterion @relation(fields: [criterionId], references: [id])
+
+  @@unique([bidEvaluationId, criterionId])
+}
+
+model EvaluationComment {
+  id              String   @id @default(uuid()) @db.Uuid
+  bidEvaluationId String   @db.Uuid
+  authorId        String   @db.Uuid
+  comment         String
+  createdAt       DateTime @default(now())
+
+  bidEvaluation BidEvaluation @relation(fields: [bidEvaluationId], references: [id], onDelete: Cascade)
+  author        User          @relation(fields: [authorId], references: [id])
+}
+
+model EvaluationRecommendation {
+  id               String    @id @default(uuid()) @db.Uuid
+  tenderId         String    @db.Uuid
+  committeeId      String    @db.Uuid
+  recommendedBidId String    @db.Uuid
+  rationale        String
+  isLocked         Boolean   @default(false)
+  finalizedAt      DateTime?
+
+  tender         Tender              @relation(fields: [tenderId], references: [id])
+  committee      EvaluationCommittee @relation(fields: [committeeId], references: [id])
+  recommendedBid Bid                 @relation(fields: [recommendedBidId], references: [id])
+
+  @@unique([tenderId, committeeId])
+}
+
+// ============================================================================
+// 7. APPROVAL & AWARD
+// ============================================================================
+
+model ApprovalWorkflow {
+  id        String         @id @default(uuid()) @db.Uuid
+  tenderId  String         @unique @db.Uuid
+  status    ApprovalStatus @default(RECOMMENDATION_PREPARED)
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+
+  tender Tender         @relation(fields: [tenderId], references: [id])
+  steps  ApprovalStep[]
+}
+
+model ApprovalStep {
+  id           String             @id @default(uuid()) @db.Uuid
+  workflowId   String             @db.Uuid
+  stepOrder    Int
+  requiredRole RoleCode
+  status       ApprovalStepStatus @default(PENDING)
+
+  workflow  ApprovalWorkflow   @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+  decisions ApprovalDecision[]
+
+  @@unique([workflowId, stepOrder])
+}
+
+model ApprovalDecision {
+  id         String               @id @default(uuid()) @db.Uuid
+  stepId     String               @db.Uuid
+  approverId String               @db.Uuid
+  decision   ApprovalDecisionType
+  reason     String
+  decidedAt  DateTime             @default(now())
+
+  step     ApprovalStep @relation(fields: [stepId], references: [id], onDelete: Cascade)
+  approver User         @relation(fields: [approverId], references: [id])
+}
+
+model TenderAward {
+  id              String   @id @default(uuid()) @db.Uuid
+  tenderId        String   @unique @db.Uuid
+  winningVendorId String   @db.Uuid
+  winningBidId    String   @unique @db.Uuid
+  awardAmount     Decimal  @db.Decimal(18, 2)
+  rationale       String
+  conditions      String?
+  awardedAt       DateTime @default(now())
+
+  tender        Tender       @relation(fields: [tenderId], references: [id])
+  winningVendor Vendor       @relation(fields: [winningVendorId], references: [id])
+  winningBid    Bid          @relation(fields: [winningBidId], references: [id])
+  awardNotice   AwardNotice?
+}
+
+model AwardNotice {
+  id            String    @id @default(uuid()) @db.Uuid
+  tenderAwardId String    @unique @db.Uuid
+  noticeNumber  String    @unique
+  content       String
+  isPublic      Boolean   @default(false)
+  publishedAt   DateTime?
+
+  tenderAward TenderAward @relation(fields: [tenderAwardId], references: [id], onDelete: Cascade)
+}
+
+// ============================================================================
+// 8. CONTRACT & DELIVERY
+// ============================================================================
+
+model Contract {
+  id             String         @id @default(uuid()) @db.Uuid
+  tenderId       String         @db.Uuid
+  vendorId       String         @db.Uuid
+  contractNumber String         @unique
+  amount         Decimal        @db.Decimal(18, 2)
+  startDate      DateTime
+  endDate        DateTime
+  terms          String
+  status         ContractStatus @default(DRAFT)
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  tender             Tender                    @relation(fields: [tenderId], references: [id])
+  vendor             Vendor                    @relation(fields: [vendorId], references: [id])
+  documents          ContractDocument[]
+  milestones         ContractMilestone[]
+  performanceReviews VendorPerformanceReview[]
+
+  @@index([status])
+  @@index([vendorId])
+}
+
+model ContractDocument {
+  id           String   @id @default(uuid()) @db.Uuid
+  contractId   String   @db.Uuid
+  fileObjectId String   @db.Uuid
+  documentType String
+  createdAt    DateTime @default(now())
+
+  contract   Contract   @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  fileObject FileObject @relation(fields: [fileObjectId], references: [id])
+}
+
+model ContractMilestone {
+  id            String          @id @default(uuid()) @db.Uuid
+  contractId    String          @db.Uuid
+  title         String
+  description   String?
+  dueDate       DateTime
+  paymentAmount Decimal?        @db.Decimal(18, 2)
+  status        MilestoneStatus @default(PENDING)
+
+  contract   Contract           @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  deliveries ContractDelivery[]
+}
+
+model ContractDelivery {
+  id                      String   @id @default(uuid()) @db.Uuid
+  milestoneId             String   @db.Uuid
+  responsibleDepartmentId String   @db.Uuid
+  deliveredAt             DateTime
+  acceptanceStatus        String
+  notes                   String?
+
+  milestone             ContractMilestone @relation(fields: [milestoneId], references: [id], onDelete: Cascade)
+  responsibleDepartment Department        @relation(fields: [responsibleDepartmentId], references: [id])
+}
+
+model VendorPerformanceReview {
+  id           String   @id @default(uuid()) @db.Uuid
+  contractId   String   @db.Uuid
+  vendorId     String   @db.Uuid
+  rating       Int
+  comments     String?
+  reviewedById String   @db.Uuid
+  createdAt    DateTime @default(now())
+
+  contract   Contract @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  vendor     Vendor   @relation(fields: [vendorId], references: [id])
+  reviewedBy User     @relation(fields: [reviewedById], references: [id])
+}
+
+// ============================================================================
+// 9. PLATFORM (FILES, NOTIFICATIONS, AUDIT, SETTINGS)
+// ============================================================================
+
+model FileObject {
+  id           String          @id @default(uuid()) @db.Uuid
+  storageKey   String          @unique
+  originalName String
+  mimeType     String
+  sizeBytes    Int
+  checksum     String
+  accessScope  FileAccessScope @default(AUTHENTICATED)
+  scanStatus   FileScanStatus  @default(PENDING)
+  ownerId      String          @db.Uuid
+  createdAt    DateTime        @default(now())
+
+  owner                 User                           @relation(fields: [ownerId], references: [id])
+  vendorDocuments       VendorDocument[]
+  procurementAttachs    ProcurementRequestAttachment[]
+  tenderDocuments       TenderDocument[]
+  bidDocuments          BidDocument[]
+  contractDocuments     ContractDocument[]
+
+  @@index([ownerId])
+  @@index([accessScope])
+}
+
+model Notification {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @db.Uuid
+  eventType  String
+  title      String
+  message    String
+  entityType String?
+  entityId   String?
+  isRead     Boolean   @default(false)
+  readAt     DateTime?
+  createdAt  DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead])
+}
+
+model NotificationPreference {
+  id           String  @id @default(uuid()) @db.Uuid
+  userId       String  @db.Uuid
+  eventType    String
+  inAppEnabled Boolean @default(true)
+  emailEnabled Boolean @default(true)
+  pushEnabled  Boolean @default(false)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, eventType])
+}
+
+model AuditLog {
+  id         String        @id @default(uuid()) @db.Uuid
+  actorId    String?       @db.Uuid
+  action     String
+  entityType String
+  entityId   String
+  severity   AuditSeverity @default(INFO)
+  ipAddress  String?
+  metadata   Json?
+  createdAt  DateTime      @default(now())
+
+  actor User? @relation(fields: [actorId], references: [id])
+
+  @@index([actorId])
+  @@index([entityType, entityId])
+  @@index([createdAt])
+}
+
+model SystemSetting {
+  id          String   @id @default(uuid()) @db.Uuid
+  key         String   @unique
+  value       Json
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model EmailOutbox {
+  id        String            @id @default(uuid()) @db.Uuid
+  toEmail   String
+  subject   String
+  template  String
+  payload   Json
+  status    EmailOutboxStatus @default(PENDING)
+  attempts  Int               @default(0)
+  sentAt    DateTime?
+  createdAt DateTime          @default(now())
+
+  @@index([status])
+}
