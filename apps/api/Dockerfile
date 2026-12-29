@@ -23,13 +23,12 @@ ENV NODE_ENV=production
 RUN corepack enable && corepack prepare pnpm@9.15.0 --activate
 
 COPY --from=builder /app/package.json /app/pnpm-workspace.yaml /app/.npmrc ./
+COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/packages/shared-types ./packages/shared-types
 COPY --from=builder /app/apps/api/package.json ./apps/api/
+COPY --from=builder /app/apps/api/node_modules ./apps/api/node_modules
 COPY --from=builder /app/apps/api/prisma ./apps/api/prisma
 COPY --from=builder /app/apps/api/dist ./apps/api/dist
-
-RUN pnpm install --no-frozen-lockfile --prod --filter @utms/api...
-RUN pnpm --filter @utms/api prisma:generate
 
 EXPOSE 3000
 CMD ["pnpm", "--filter", "@utms/api", "start:deploy"]
